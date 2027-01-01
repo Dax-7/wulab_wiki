@@ -1,10 +1,14 @@
+# Local requirements and environment settings
+[Pp][Rr][Dd]/
+[Pp][Rr][Dd].*
 .env
-.env.dev
-.env.prod
+.env.*
+!.env.example
 data
 # compiled output
 dist
-/node_modules
+node_modules/
+*.tsbuildinfo
 
 # Logs
 logs
