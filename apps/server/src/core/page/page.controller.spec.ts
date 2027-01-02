@@ -21,6 +21,14 @@ describe('PageController', () => {
       .rejects.toThrow(ForbiddenException);
   });
 
+  it('rejects non-admin access to member settings and exports', async () => {
+    const user = { role: 'member' } as any;
+    const dto = { pageId: 'member-page' };
+    await expect(controller.labMember(dto, user)).rejects.toThrow(ForbiddenException);
+    await expect(controller.saveLabMember(dto as any, user)).rejects.toThrow(ForbiddenException);
+    await expect(controller.exportLabMember(dto, user)).rejects.toThrow(ForbiddenException);
+  });
+
   it('should be defined', () => {
     expect(controller).toBeDefined();
   });

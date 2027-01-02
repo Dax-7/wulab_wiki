@@ -1,4 +1,5 @@
-import { labSections, LabDisplayDto } from '../lab-sections';
+import { LabMemberDto, memberProfile, MemberProfile, publicMember } from '../lab-member';
+import { labSections, LabDisplayDto, TEAM_SECTION } from '../lab-sections';
 import { isDeepStrictEqual } from 'node:util';
 import {
   BadRequestException,
@@ -794,10 +795,106 @@ export class PageService {
       .where('id', '=', page.id).where('deletedAt', 'is', null)
       .where('parentPageId', '=', page.parentPageId)
       .where('parentPageId', 'in', this.db.selectFrom('pages').select('id')
-        .where('spaceId', '=', page.spaceId).where('labSection', 'is not', null))
+        .where('spaceId', '=', page.spaceId).where('labSection', 'is not', null)
+        .$if(dto.candidate, qb => qb.where('labSection', '!=', TEAM_SECTION)))
       .executeTakeFirst();
     if (!result.numUpdatedRows) throw new BadRequestException('Expected a direct child of a lab section');
     this.wsService.notifyAccessChanged([], [page.spaceId]);
+  }
+
+  private async labMemberRow(page: Page, db: KyselyDB | KyselyTransaction = this.db) {
+    const row = await db.selectFrom('pages as person')
+      .innerJoin('pages as group', 'group.id', 'person.parentPageId')
+      .innerJoin('pages as root', 'root.id', 'group.parentPageId')
+      .select(['person.labMember', 'person.labCandidate', 'group.title as groupName'])
+      .where('person.id', '=', page.id)
+      .where('person.workspaceId', '=', page.workspaceId)
+      .where('person.spaceId', '=', page.spaceId)
+      .where('person.parentPageId', '=', page.parentPageId)
+      .whereRef('group.spaceId', '=', 'person.spaceId')
+      .whereRef('root.spaceId', '=', 'person.spaceId')
+      .where('person.deletedAt', 'is', null)
+      .where('group.deletedAt', 'is', null)
+      .where('root.deletedAt', 'is', null)
+      .where('root.labSection', '=', TEAM_SECTION)
+      .where('person.isBase', '=', false)
+      .where('group.isBase', '=', false)
+      .executeTakeFirst();
+    if (!row) throw new BadRequestException('Expected a member page under a team group');
+    return row;
+  }
+
+  private memberImages(page: Page, db: KyselyDB | KyselyTransaction = this.db) {
+    return db.selectFrom('attachments')
+      .where('pageId', '=', page.id)
+      .where('workspaceId', '=', page.workspaceId)
+      .where('spaceId', '=', page.spaceId)
+      .where('deletedAt', 'is', null)
+      .where('mimeType', 'in', ['image/png', 'image/jpeg', 'image/webp'])
+      .where('fileSize', '<=', '2097152');
+  }
+
+  async getLabMember(page: Page) {
+    const row = await this.labMemberRow(page);
+    const profile = row.labMember as MemberProfile | null;
+    const images = await this.memberImages(page).select(['id', 'fileName']).execute();
+    return {
+      group: row.groupName,
+      profile: profile && {
+        ...profile,
+        selected: row.labCandidate ? profile.selected : [],
+      },
+      candidate: row.labCandidate,
+      images,
+    };
+  }
+
+  async saveLabMember(page: Page, dto: LabMemberDto) {
+    await executeTx(this.db, async trx => {
+      await this.pageRepo.lockPageHierarchySpaces([page.spaceId], trx);
+      await this.labMemberRow(page, trx);
+      const profile = memberProfile(dto);
+      if (profile.avatarId) {
+        const image = await this.memberImages(page, trx).select('id')
+          .where('id', '=', profile.avatarId).executeTakeFirst();
+        if (!image) throw new BadRequestException('Avatar must belong to this member page');
+      }
+      const result = await trx.updateTable('pages')
+        .set({ labMember: profile, labCandidate: dto.candidate })
+        .where('id', '=', page.id)
+        .where('parentPageId', '=', page.parentPageId)
+        .where('spaceId', '=', page.spaceId)
+        .where('deletedAt', 'is', null)
+        .executeTakeFirst();
+      if (!result.numUpdatedRows) throw new ConflictException('Member page changed');
+    });
+    this.wsService.notifyAccessChanged([], [page.spaceId]);
+  }
+
+  async exportLabMember(page: Page) {
+    const row = await this.labMemberRow(page);
+    if (!row.labCandidate || !row.labMember) throw new ForbiddenException();
+    const profile = row.labMember as MemberProfile;
+    let body = '';
+    if (profile.selected.includes('body')) {
+      const content = await this.getLiveContent(page.id) ??
+        (await this.pageRepo.findById(page.id, { includeContent: true }))?.content;
+      if (content) body = jsonToText(content as JSONContent);
+    }
+    let avatar: string | undefined;
+    if (profile.selected.includes('avatar') && profile.avatarId) {
+      const image = await this.memberImages(page)
+        .select(['filePath', 'mimeType'])
+        .where('id', '=', profile.avatarId).executeTakeFirst();
+      if (!image) throw new BadRequestException('Avatar is unavailable');
+      const bytes = await this.storageService.read(image.filePath);
+      if (bytes.length > 2097152) throw new BadRequestException('Avatar too large');
+      avatar = `data:${image.mimeType};base64,${bytes.toString('base64')}`;
+    }
+    if (!isDeepStrictEqual(row, await this.labMemberRow(page))) {
+      throw new ConflictException('Member settings changed during export');
+    }
+    return publicMember(profile, page.id, row.groupName, body, avatar);
   }
 
   async movePageToSpace(rootPage: Page, spaceId: string, userId: string) {
@@ -1531,12 +1628,22 @@ export class PageService {
       }
 
       const updatedAt = new Date();
+      if (parentPageId !== undefined && currentPage.parentPageId) {
+        const previousParent = await this.pageRepo.findById(currentPage.parentPageId, { trx });
+        if (previousParent?.labSection === TEAM_SECTION) {
+          await trx.updateTable('pages').set({ labCandidate: false })
+            .where('parentPageId', '=', currentPage.id)
+            .where('labMember', 'is not', null).execute();
+        }
+      }
       await this.pageRepo.updatePage(
         {
           position: dto.position,
           parentPageId,
           updatedAt,
-          ...(parentPageId !== undefined && { labFeatured: false, labCandidate: false }),
+          ...(parentPageId !== undefined && {
+            labFeatured: false, labCandidate: false,
+          }),
         },
         movedPage.id,
         trx,

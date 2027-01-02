@@ -17,6 +17,8 @@ export interface IPage {
   isLocked: boolean;
   labSection?: number | null;
   labParent?: boolean;
+  labTeamGroup?: boolean;
+  labTeamMember?: boolean;
   labFeatured?: boolean;
   labCandidate?: boolean;
   isBase: boolean;

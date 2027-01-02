@@ -1,3 +1,4 @@
+import { MemberDisplay } from "./member-display";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Anchor, Badge, Button, Menu, SimpleGrid, Stack } from "@mantine/core";
 import { useAtomValue } from "jotai";
@@ -59,7 +60,9 @@ export function LabSetup({ space }: { space: ISpace }) {
       size="xs"
       loading={initialize.isPending}
       onClick={() => {
-        if (window.confirm("在当前空间创建五个固定栏目？栏目根页仅管理员可编辑。")) {
+        if (
+          window.confirm("在当前空间创建五个固定栏目？栏目根页仅管理员可编辑。")
+        ) {
           initialize.mutate();
         }
       }}
@@ -114,6 +117,15 @@ export function LabDisplay({ page }: { page: IPage }) {
     },
   });
   if (page.labSection) return <Badge variant="light">固定栏目</Badge>;
+  if (
+    page.labTeamMember &&
+    !page.isBase &&
+    admin &&
+    page.permissions?.canEdit &&
+    !page.deletedAt
+  ) {
+    return <MemberDisplay key={page.id} page={page} />;
+  }
   if (!page.labParent) return null;
   const featured = !!page.labFeatured;
   const candidate = !!page.labCandidate;
@@ -134,12 +146,18 @@ export function LabDisplay({ page }: { page: IPage }) {
         >
           {featured ? "从空间概览移除" : "在空间概览展示"}
         </Menu.Item>
-        <Menu.Item
-          onClick={() => update.mutate({ featured, candidate: !candidate })}
-        >
-          {candidate ? "取消官网候选" : "标记为官网候选"}
-        </Menu.Item>
-        <Menu.Label>候选页面仍限内部访问</Menu.Label>
+        {!page.labTeamGroup && (
+          <Menu.Item
+            onClick={() => update.mutate({ featured, candidate: !candidate })}
+          >
+            {candidate ? "取消官网候选" : "标记为官网候选"}
+          </Menu.Item>
+        )}
+        <Menu.Label>
+          {page.labTeamGroup
+            ? "请在分组下逐人设置公开内容"
+            : "候选页面仍限内部访问"}
+        </Menu.Label>
       </Menu.Dropdown>
     </Menu>
   );

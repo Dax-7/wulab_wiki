@@ -1,3 +1,4 @@
+import { TEAM_SECTION } from '../../../core/page/lab-sections';
 import { Injectable } from '@nestjs/common';
 import { InjectKysely } from 'nestjs-kysely';
 import { KyselyDB, KyselyTransaction } from '../../types/kysely.types';
@@ -140,6 +141,22 @@ export class PageRepo {
             .whereRef('parent.id', '=', 'pages.parentPageId')
             .where('parent.labSection', 'is not', null),
         ).as('labParent'),
+        eb.exists(
+          eb.selectFrom('pages as parent').select('parent.id')
+            .whereRef('parent.id', '=', 'pages.parentPageId')
+            .where('parent.labSection', '=', TEAM_SECTION),
+        ).as('labTeamGroup'),
+        eb.exists(
+          eb.selectFrom('pages as parent')
+            .innerJoin('pages as root', 'root.id', 'parent.parentPageId')
+            .select('parent.id')
+            .whereRef('parent.id', '=', 'pages.parentPageId')
+            .whereRef('root.spaceId', '=', 'pages.spaceId')
+            .whereRef('parent.spaceId', '=', 'pages.spaceId')
+            .where('parent.deletedAt', 'is', null)
+            .where('parent.isBase', '=', false)
+            .where('root.labSection', '=', TEAM_SECTION),
+        ).as('labTeamMember'),
       ]);
     }
 

@@ -46,6 +46,48 @@ function editLink(wiki, source) {
   return `<a class="edit" href="${wiki}${source}">编辑本页 ↗</a>`;
 }
 
+function memberDetails(item) {
+  const avatar = item.avatar
+    ? `<img class="avatar" src="${escape(item.avatar)}" alt="" width="88" height="88">`
+    : "";
+  if (
+    item.avatar &&
+    !/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/]+={0,2}$/.test(
+      item.avatar,
+    )
+  ) {
+    throw new Error("Invalid member avatar");
+  }
+  return `<div class="member">${avatar}<div>
+    <strong>${escape(item.title)}</strong>
+    ${item.role ? `<div>${escape(item.role)}</div>` : ""}
+    ${item.research ? `<div>${escape(item.research)}</div>` : ""}
+  </div></div>`;
+}
+
+function teamList(items) {
+  const groups = new Map();
+  for (const item of items) {
+    const group = item.group || "团队成员";
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(item);
+  }
+  return [...groups]
+    .map(
+      ([group, people]) => `<section class="team-group">
+    <h2>${escape(group)}</h2>
+    ${people
+      .map(
+        (person) => `<a class="row" href="${person.id}.html">
+      ${memberDetails(person)}<span aria-hidden="true">↗</span>
+    </a>`,
+      )
+      .join("")}
+  </section>`,
+    )
+    .join("");
+}
+
 function list(items, prefix) {
   if (!items.length) return '<p class="empty">暂无公开内容</p>';
   return items
@@ -111,7 +153,8 @@ export function render(data, preview = false) {
         item.title,
         `<article>
         <a class="back" href="index.html">← ${name}</a>
-        <h1>${escape(item.title)}</h1>
+        ${id === "team" ? memberDetails(item) : `<h1>${escape(item.title)}</h1>`}
+        ${id === "team" && item.intro ? `<p>${escape(item.intro)}</p>` : ""}
         ${item.date ? `<time>${escape(item.date)}</time>` : ""}
         ${body}${editLink(wiki, item.source)}
       </article>`,
@@ -126,7 +169,7 @@ export function render(data, preview = false) {
       `${id}/index.html`,
       name,
       `<section class="column"><h1>${name}</h1>
-      ${list(items[id], "")}</section>`,
+      ${id === "team" && entries.length ? teamList(entries) : list(items[id], "")}</section>`,
       id,
       "../",
     );

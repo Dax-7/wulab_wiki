@@ -1,3 +1,4 @@
+import { LabMemberDto } from './lab-member';
 import { isLabAdmin, LabDisplayDto } from './lab-sections';
 import {
   BadRequestException,
@@ -97,13 +98,45 @@ export class PageController {
     return this.pageService.getLabOverview(dto.spaceId, user);
   }
 
+  private async editableLabPage(pageId: string, user: User) {
+    if (!isLabAdmin(user)) throw new ForbiddenException();
+    const page = await this.pageRepo.findById(pageId);
+    if (!page || page.deletedAt || page.workspaceId !== user.workspaceId) {
+      throw new NotFoundException();
+    }
+    await this.pageAccessService.validateCanEdit(page, user, { skipCache: true });
+    return page;
+  }
+
+  @HttpCode(HttpStatus.OK)
+  @Post('/lab/member')
+  @OAuthScope('read')
+  async labMember(@Body() dto: PageIdDto, @AuthUser() user: User) {
+    const page = await this.editableLabPage(dto.pageId, user);
+    return this.pageService.getLabMember(page);
+  }
+
+  @HttpCode(HttpStatus.OK)
+  @Post('/lab/member/save')
+  @OAuthScope('write')
+  async saveLabMember(@Body() dto: LabMemberDto, @AuthUser() user: User) {
+    const page = await this.editableLabPage(dto.pageId, user);
+    await this.pageService.saveLabMember(page, dto);
+    return { candidate: dto.candidate };
+  }
+
+  @HttpCode(HttpStatus.OK)
+  @Post('/lab/member/export')
+  @OAuthScope('read')
+  async exportLabMember(@Body() dto: PageIdDto, @AuthUser() user: User) {
+    const page = await this.editableLabPage(dto.pageId, user);
+    return this.pageService.exportLabMember(page);
+  }
+
   @Post('/lab/display')
   @OAuthScope('write')
   async setLabDisplay(@Body() dto: LabDisplayDto, @AuthUser() user: User) {
-    if (!isLabAdmin(user)) throw new ForbiddenException();
-    const page = await this.pageRepo.findById(dto.pageId);
-    if (!page || page.workspaceId !== user.workspaceId) throw new NotFoundException();
-    await this.pageAccessService.validateCanEdit(page, user, { skipCache: true });
+    const page = await this.editableLabPage(dto.pageId, user);
     if (page.labSection) throw new ForbiddenException();
     await this.pageService.setLabDisplay(page, dto);
     return { featured: dto.featured, candidate: dto.candidate };

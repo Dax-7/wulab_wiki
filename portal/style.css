@@ -240,3 +240,23 @@ footer {
     text-align: center;
   }
 }
+
+.team-group {
+  margin-top: 36px;
+}
+.member {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.member strong {
+  font-size: 21px;
+}
+.member .avatar {
+  border-radius: 50%;
+  object-fit: cover;
+}
+article .member {
+  margin: 32px 0;
+}

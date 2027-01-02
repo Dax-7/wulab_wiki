@@ -387,6 +387,7 @@ export interface Pages {
   labSection: number | null;
   labFeatured: Generated<boolean>;
   labCandidate: Generated<boolean>;
+  labMember: Json | null;
   content: Json | null;
   contributorIds: Generated<string[] | null>;
   coverAttribution: Json | null;
