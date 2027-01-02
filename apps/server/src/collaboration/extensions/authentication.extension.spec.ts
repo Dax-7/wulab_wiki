@@ -242,6 +242,15 @@ describe('AuthenticationExtension access recheck', () => {
 });
 
 describe('AuthenticationExtension onAuthenticate', () => {
+  it('opens fixed sections read-only for ordinary space writers', async () => {
+    const { extension } = await makeExtension({ user_writer: WRITER });
+    const access = await extension['getAccess'](
+      { id: 'user_writer', role: 'member' } as any,
+      { id: 'page_1', spaceId: 'space_1', labSection: 2 } as any,
+    );
+    expect(access).toBe('read');
+  });
+
   it('checks permissions without the cache', async () => {
     const { extension, spaceMemberRepo, pagePermissionRepo } =
       await makeExtension({ user_reader: READER });

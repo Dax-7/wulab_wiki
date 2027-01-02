@@ -372,7 +372,7 @@ function PageActionMenu({ readOnly }: PageActionMenuProps) {
 
           <Menu.Divider />
 
-          {!readOnly && (
+          {!readOnly && !page.labSection && (
             <Menu.Item
               leftSection={<IconArrowRight size={16} />}
               onClick={openMovePageModal}
@@ -413,7 +413,7 @@ function PageActionMenu({ readOnly }: PageActionMenuProps) {
             </Menu.Item>
           </Tooltip>
 
-          {!readOnly && (
+          {!readOnly && !page.labSection && (
             <>
               <Menu.Divider />
               <Menu.Item

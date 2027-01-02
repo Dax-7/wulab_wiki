@@ -46,6 +46,7 @@ import {
 } from "@/features/space/permissions/permissions.type.ts";
 import PageImportModal from "@/features/page/components/page-import-modal.tsx";
 import { useTranslation } from "react-i18next";
+import { LabSetup } from "../lab-sections";
 import { SwitchSpace } from "./switch-space";
 import { PageTreeSortMenu } from "./page-tree-sort-menu";
 import ExportModal from "@/components/common/export-modal";
@@ -242,6 +243,7 @@ export function SpaceSidebar() {
           </Group>
 
           <div className={classes.pages}>
+            <LabSetup space={space} />
             <SpaceTree
               spaceId={space.id}
               sortBy={sortBy}

@@ -1,3 +1,4 @@
+import { LabOverview } from "@/features/space/components/lab-sections";
 import React, {Suspense} from "react";
 import {Container} from "@mantine/core";
 import SpaceHomeTabs from "@/features/space/components/space-home-tabs.tsx";
@@ -41,6 +42,7 @@ function SpaceOverview({space}: {space?: ISpace}) {
             <Container size={"900"} pt="xl">
                 {space && <SpaceArchivedNotice space={space} />}
                 {space && <SpacePublicNotice space={space} />}
+                {space && <LabOverview space={space} />}
                 {space && <SpaceHomeTabs/>}
             </Container>
         </>

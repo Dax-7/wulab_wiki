@@ -157,9 +157,9 @@ export function SpaceTreeRow({
       <span className={classes.text}>{getPageTitle(node.name, node.isBase, t)}</span>
 
       <div data-page-action className={classes.actions}>
-        <NodeMenu node={node} canEdit={canEdit} />
+        <NodeMenu node={node} canEdit={canEdit && !node.labSection} />
 
-        {canEdit && (
+        {(canEdit || (!!node.labSection && !readOnly)) && (
           <CreateNode
             node={node}
             isOpen={isOpen}

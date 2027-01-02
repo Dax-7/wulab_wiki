@@ -1,3 +1,4 @@
+import { isLabAdmin, LabDisplayDto } from './lab-sections';
 import {
   BadRequestException,
   Body,
@@ -22,6 +23,7 @@ import {
   PageIdDto,
   PageInfoDto,
   PageVisitDto,
+  SpaceIdDto,
 } from './dto/page.dto';
 import { PageHistoryService } from './services/page-history.service';
 import { AuthUser } from '../../common/decorators/auth-user.decorator';
@@ -73,6 +75,41 @@ export class PageController {
   ) {}
 
   @HttpCode(HttpStatus.OK)
+  @Post('/lab/overview')
+  @OAuthScope('read')
+  async labOverview(@Body() dto: SpaceIdDto, @AuthUser() user: User) {
+    const ability = await this.spaceAbility.createForUser(user, dto.spaceId);
+    if (ability.cannot(SpaceCaslAction.Read, SpaceCaslSubject.Page)) {
+      throw new ForbiddenException();
+    }
+    return this.pageService.getLabOverview(dto.spaceId, user);
+  }
+
+  @Post('/lab/initialize')
+  @OAuthScope('write')
+  async initializeLab(@Body() dto: SpaceIdDto, @AuthUser() user: User) {
+    if (!isLabAdmin(user)) throw new ForbiddenException();
+    const ability = await this.spaceAbility.createForUser(user, dto.spaceId);
+    if (ability.cannot(SpaceCaslAction.Manage, SpaceCaslSubject.Settings)) {
+      throw new ForbiddenException();
+    }
+    await this.pageService.initializeLab(dto.spaceId, user);
+    return this.pageService.getLabOverview(dto.spaceId, user);
+  }
+
+  @Post('/lab/display')
+  @OAuthScope('write')
+  async setLabDisplay(@Body() dto: LabDisplayDto, @AuthUser() user: User) {
+    if (!isLabAdmin(user)) throw new ForbiddenException();
+    const page = await this.pageRepo.findById(dto.pageId);
+    if (!page || page.workspaceId !== user.workspaceId) throw new NotFoundException();
+    await this.pageAccessService.validateCanEdit(page, user, { skipCache: true });
+    if (page.labSection) throw new ForbiddenException();
+    await this.pageService.setLabDisplay(page, dto);
+    return { featured: dto.featured, candidate: dto.candidate };
+  }
+
+  @HttpCode(HttpStatus.OK)
   @Post('/info')
   @OAuthScope('read')
   async getPage(
@@ -112,6 +149,7 @@ export class PageController {
       workspace,
       access,
     );
+    if (page.labSection && !isLabAdmin(user)) permissions.canEdit = false;
     const properties = fieldRead?.properties;
 
     if (dto.format && dto.format !== 'json' && page.content) {
@@ -238,7 +276,7 @@ export class PageController {
       ) {
         throw new NotFoundException('Parent page not found');
       }
-      await this.pageAccessService.validateCanEdit(parentPage, user);
+      await this.pageAccessService.validateCanEdit(parentPage, user, { asParent: true });
     } else {
       // Creating at root level - require space-level permission
       const ability = await this.spaceAbility.createForUser(
@@ -352,6 +390,7 @@ export class PageController {
 
     const ability = await this.spaceAbility.createForUser(user, page.spaceId);
 
+    if (page.labSection) throw new ForbiddenException();
     if (deletePageDto.permanentlyDelete) {
       // Permanent deletion requires space admin permissions
       if (ability.cannot(SpaceCaslAction.Manage, SpaceCaslSubject.Settings)) {
@@ -623,6 +662,7 @@ export class PageController {
       pageId,
       user.id,
       spaceCanEdit,
+      isLabAdmin(user),
     );
   }
 
@@ -637,6 +677,7 @@ export class PageController {
     if (!movedPage) {
       throw new NotFoundException('Page to move not found');
     }
+    if (movedPage.labSection) throw new ForbiddenException();
     if (movedPage.spaceId === dto.spaceId) {
       throw new BadRequestException('Page is already in this space');
     }
@@ -798,6 +839,7 @@ export class PageController {
       throw new ForbiddenException();
     }
 
+    if (movedPage.labSection) throw new ForbiddenException();
     // Check page-level edit permission
     await this.pageAccessService.validateCanEdit(movedPage, user);
 
@@ -807,7 +849,7 @@ export class PageController {
       if (!targetParent || targetParent.deletedAt) {
         throw new NotFoundException('Target parent page not found');
       }
-      await this.pageAccessService.validateCanEdit(targetParent, user);
+      await this.pageAccessService.validateCanEdit(targetParent, user, { asParent: true });
     }
 
     return this.pageService.movePage(dto, movedPage);

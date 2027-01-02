@@ -61,6 +61,7 @@ describe('PageController getSidebarPages', () => {
       PARENT_ID,
       USER_ID,
       true,
+      false,
     );
   });
 });

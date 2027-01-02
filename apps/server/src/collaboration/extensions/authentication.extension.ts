@@ -1,3 +1,4 @@
+import { isLabAdmin } from '../../core/page/lab-sections';
 import {
   Connection,
   Extension,
@@ -257,6 +258,7 @@ export class AuthenticationExtension implements Extension {
     if (!userSpaceRole) return 'none';
     if (hasAnyRestriction && !canAccess) return 'none';
 
+    if (page.labSection && !isLabAdmin(user)) return 'read';
     const canWrite = hasAnyRestriction
       ? canEdit
       : userSpaceRole !== SpaceRole.READER;

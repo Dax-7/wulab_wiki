@@ -1,3 +1,4 @@
+import { labSections, LabDisplayDto } from '../lab-sections';
 import { isDeepStrictEqual } from 'node:util';
 import {
   BadRequestException,
@@ -614,6 +615,7 @@ export class PageService {
     pageId?: string,
     userId?: string,
     spaceCanEdit?: boolean,
+    labAdmin = false,
   ): Promise<CursorPaginationResult<Partial<Page> & { hasChildren: boolean }>> {
     const hasRestrictions = userId
       ? await this.pagePermissionRepo.hasRestrictedPagesInSpace(spaceId)
@@ -628,6 +630,7 @@ export class PageService {
         'icon',
         'coverPhoto',
         'position',
+        'labSection',
         'parentPageId',
         'spaceId',
         'creatorId',
@@ -718,7 +721,83 @@ export class PageService {
       }
     }
 
+    if (!labAdmin) {
+      result.items = result.items.map(item =>
+        item.labSection ? { ...item, canEdit: false } : item,
+      );
+    }
     return result;
+  }
+
+  async initializeLab(spaceId: string, user: User) {
+    return this.db.transaction().execute(async trx => {
+      const space = await trx.selectFrom('spaces').select('id')
+        .where('id', '=', spaceId).where('workspaceId', '=', user.workspaceId)
+        .where('isPersonal', '=', false).where('deletedAt', 'is', null)
+        .where('archivedAt', 'is', null)
+        .where(eb => eb.not(eb.exists(
+          eb.selectFrom('publicSpaces').select('id')
+            .whereRef('spaceId', '=', 'spaces.id')
+            .where('enabled', '=', true),
+        )))
+        .forUpdate().executeTakeFirst();
+      if (!space) throw new ForbiddenException();
+      const existing = await trx.selectFrom('pages').select('labSection')
+        .where('spaceId', '=', spaceId).where('labSection', 'is not', null).execute();
+      if (existing.length) return;
+
+      const first = await trx.selectFrom('pages').select('position')
+        .where('spaceId', '=', spaceId).where('parentPageId', 'is', null)
+        .orderBy('position', ob => ob.collate('C').asc()).executeTakeFirst();
+      let position = first?.position ?? null;
+      for (let index = labSections.length - 1; index >= 0; index--) {
+        position = generateJitteredKeyBetween(null, position);
+        await this.pageRepo.insertPage({
+          title: labSections[index],
+          labSection: index + 1,
+          position,
+          slugId: generateSlugId(),
+          spaceId,
+          workspaceId: user.workspaceId,
+          creatorId: user.id,
+          lastUpdatedById: user.id,
+        }, trx);
+      }
+    });
+    this.wsService.notifyAccessChanged([], [spaceId]);
+  }
+
+  async getLabOverview(spaceId: string, user: User) {
+    const rows = await this.db.selectFrom('pages as p')
+      .leftJoin('pages as root', 'root.id', 'p.parentPageId')
+      .select(['p.id', 'p.title', 'p.slugId', 'p.parentPageId', 'p.labSection'])
+      .where('p.spaceId', '=', spaceId).where('p.workspaceId', '=', user.workspaceId)
+      .where('p.deletedAt', 'is', null)
+      .where(eb => eb.or([
+        eb('p.labSection', 'is not', null),
+        eb.and([eb('root.labSection', 'is not', null), eb('p.labFeatured', '=', true)]),
+      ]))
+      .orderBy('p.labSection').orderBy('p.position', ob => ob.collate('C').asc())
+      .execute();
+    if (!rows.length) return [];
+    const visible = await this.pagePermissionRepo.filterAccessiblePageIdsWithPermissions(
+      rows.map(row => row.id), user.id,
+    );
+    const ids = new Set(visible.map(row => row.id));
+    return rows.filter(row => ids.has(row.id) && (!row.parentPageId || ids.has(row.parentPageId)));
+  }
+
+  async setLabDisplay(page: Page, dto: LabDisplayDto) {
+    if (!page.parentPageId) throw new BadRequestException('Expected a lab section child');
+    const result = await this.db.updateTable('pages')
+      .set({ labFeatured: dto.featured, labCandidate: dto.candidate })
+      .where('id', '=', page.id).where('deletedAt', 'is', null)
+      .where('parentPageId', '=', page.parentPageId)
+      .where('parentPageId', 'in', this.db.selectFrom('pages').select('id')
+        .where('spaceId', '=', page.spaceId).where('labSection', 'is not', null))
+      .executeTakeFirst();
+    if (!result.numUpdatedRows) throw new BadRequestException('Expected a direct child of a lab section');
+    this.wsService.notifyAccessChanged([], [page.spaceId]);
   }
 
   async movePageToSpace(rootPage: Page, spaceId: string, userId: string) {
@@ -823,7 +902,10 @@ export class PageService {
       // Update root page
       const nextPosition = await this.nextPagePosition(spaceId, null, trx);
       await this.pageRepo.updatePage(
-        { spaceId, parentPageId: null, position: nextPosition },
+        {
+          spaceId, parentPageId: null, position: nextPosition,
+          labFeatured: false, labCandidate: false,
+        },
         currentRootPage.id,
         trx,
       );
@@ -1450,7 +1532,12 @@ export class PageService {
 
       const updatedAt = new Date();
       await this.pageRepo.updatePage(
-        { position: dto.position, parentPageId, updatedAt },
+        {
+          position: dto.position,
+          parentPageId,
+          updatedAt,
+          ...(parentPageId !== undefined && { labFeatured: false, labCandidate: false }),
+        },
         movedPage.id,
         trx,
       );

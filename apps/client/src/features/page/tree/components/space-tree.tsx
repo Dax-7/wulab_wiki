@@ -270,7 +270,7 @@ export default function SpaceTree({
     [readOnly, handlePageClick],
   );
   const disableDragDrop = useCallback(
-    (n: SpaceTreeNode) => n.canEdit === false,
+    (n: SpaceTreeNode) => n.canEdit === false || !!n.labSection,
     [],
   );
   const getLabel = useCallback(
@@ -278,7 +278,6 @@ export default function SpaceTree({
     [t],
   );
   const sortSiblings = useMemo(() => {
-    if (sortBy === "tree") return;
     const collator =
       sortBy === "title"
         ? new Intl.Collator(i18n.resolvedLanguage, {
@@ -287,6 +286,11 @@ export default function SpaceTree({
           })
         : null;
     const compare = (a: SpaceTreeNode, b: SpaceTreeNode) => {
+      const sectionOrder =
+        (a.labSection ?? Number.MAX_SAFE_INTEGER) -
+        (b.labSection ?? Number.MAX_SAFE_INTEGER);
+      if (sectionOrder) return sectionOrder;
+      if (sortBy === "tree") return 0;
       if (collator) return collator.compare(getLabel(a), getLabel(b));
       if (!a.updatedAt) return b.updatedAt ? 1 : 0;
       if (!b.updatedAt) return -1;

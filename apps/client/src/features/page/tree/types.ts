@@ -7,6 +7,7 @@ export type TreePage = Pick<
   | "title"
   | "icon"
   | "position"
+  | "labSection"
   | "updatedAt"
   | "spaceId"
   | "parentPageId"
@@ -21,6 +22,7 @@ export type SpaceTreeNode = {
   icon?: string;
   coverPhoto?: string | null;
   position: string;
+  labSection?: number | null;
   updatedAt?: Date;
   spaceId: string;
   parentPageId: string;

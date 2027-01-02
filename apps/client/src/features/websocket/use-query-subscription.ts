@@ -74,6 +74,7 @@ export const useQuerySubscription = () => {
         }
         case "accessChanged":
           refreshAccess();
+          void queryClient.invalidateQueries({ queryKey: ["lab-overview"] });
           // A change in space role can change who manages an existing review
           // even if the user's document editing permissions stay the same.
           void queryClient.invalidateQueries({

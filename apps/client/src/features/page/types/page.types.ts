@@ -15,6 +15,10 @@ export interface IPage {
   spaceId: string;
   workspaceId: string;
   isLocked: boolean;
+  labSection?: number | null;
+  labParent?: boolean;
+  labFeatured?: boolean;
+  labCandidate?: boolean;
   isBase: boolean;
   lastUpdatedById: string | null;
   createdAt: Date;

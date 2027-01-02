@@ -131,6 +131,27 @@ describe('PageAccessService analytics permission', () => {
     );
   }
 
+  it('protects only the fixed root while allowing editors to create child pages', async () => {
+    const service = makeAnalyticsService({ isSpaceAdmin: true });
+    const section = { ...page, labSection: 1 };
+    await expect(service.validateCanViewWithPermissions(section, user))
+      .resolves.toMatchObject({ canEdit: false });
+    await expect(service.validateCanEdit(section, user)).rejects.toThrow();
+    await expect(service.validateCanEdit(section, user, { asParent: true }))
+      .resolves.toMatchObject({ canEdit: true });
+    await expect(service.validateCanEdit(section, { ...user, role: 'admin' }))
+      .resolves.toMatchObject({ canEdit: true });
+    await expect(service.validateCanEdit(page, user)).resolves.toMatchObject({ canEdit: true });
+  });
+
+  it('keeps space and page restrictions for administrators and child creation', async () => {
+    const section = { ...page, labSection: 1 };
+    const reader = makeAnalyticsService({ canEditSpacePages: false });
+    await expect(reader.validateCanEdit(section, user, { asParent: true })).rejects.toThrow();
+    const restricted = makeAnalyticsService({ restricted: true, canAccess: false });
+    await expect(restricted.validateCanEdit(section, { ...user, role: 'owner' })).rejects.toThrow();
+  });
+
   it('hides analytics from space admins when the workspace disables it', async () => {
     const service = makeAnalyticsService({ isSpaceAdmin: true });
     const disabled = {

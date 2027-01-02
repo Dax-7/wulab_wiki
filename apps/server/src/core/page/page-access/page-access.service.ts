@@ -1,3 +1,4 @@
+import { isLabAdmin } from '../lab-sections';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Page, User, Workspace } from '@docmost/db/types/entity.types';
 import { PagePermissionRepo } from '@docmost/db/repos/page/page-permission.repo';
@@ -31,7 +32,7 @@ export class PageAccessService {
    * If no restrictions: space-level permission determines access.
    */
   async validateCanView(
-    page: Pick<Page, 'id' | 'spaceId'>,
+    page: Pick<Page, 'id' | 'spaceId'> & Partial<Pick<Page, 'labSection'>>,
     user: User,
     opts?: PermissionQueryOptions,
   ): Promise<void> {
@@ -62,7 +63,7 @@ export class PageAccessService {
    * Combines access check + edit permission in a single query pass.
    */
   async validateCanViewWithPermissions(
-    page: Pick<Page, 'id' | 'spaceId'>,
+    page: Pick<Page, 'id' | 'spaceId'> & Partial<Pick<Page, 'labSection'>>,
     user: User,
     opts?: PermissionQueryOptions,
   ): Promise<PageAccessResult> {
@@ -84,9 +85,10 @@ export class PageAccessService {
     }
 
     return {
-      canEdit: hasAnyRestriction
-        ? canEdit
-        : ability.can(SpaceCaslAction.Edit, SpaceCaslSubject.Page),
+      canEdit: (!page.labSection || isLabAdmin(user)) &&
+        (hasAnyRestriction
+          ? canEdit
+          : ability.can(SpaceCaslAction.Edit, SpaceCaslSubject.Page)),
       hasRestriction: hasAnyRestriction,
       isSpaceAdmin: ability.can(
         SpaceCaslAction.Manage,
@@ -101,9 +103,9 @@ export class PageAccessService {
    * If no restrictions: space-level edit permission determines access.
    */
   async validateCanEdit(
-    page: Pick<Page, 'id' | 'spaceId'>,
+    page: Pick<Page, 'id' | 'spaceId'> & Partial<Pick<Page, 'labSection'>>,
     user: User,
-    opts?: PermissionQueryOptions,
+    opts?: PermissionQueryOptions & { asParent?: boolean },
   ): Promise<PageAccessResult> {
     const ability = await this.spaceAbility.createForUser(
       user,
@@ -111,7 +113,9 @@ export class PageAccessService {
       opts,
     );
 
-    // User must be at least a space member
+    if (page.labSection && !opts?.asParent && !isLabAdmin(user)) {
+      throw new ForbiddenException();
+    }
     if (ability.cannot(SpaceCaslAction.Read, SpaceCaslSubject.Page)) {
       throw new ForbiddenException();
     }

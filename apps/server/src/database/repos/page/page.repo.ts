@@ -63,6 +63,9 @@ export class PageRepo {
     'spaceId',
     'workspaceId',
     'isLocked',
+    'labSection',
+    'labFeatured',
+    'labCandidate',
     'isBase',
     'createdAt',
     'updatedAt',
@@ -130,7 +133,14 @@ export class PageRepo {
     }
 
     if (opts?.includeSpace) {
-      query = query.select((eb) => this.withSpace(eb));
+      query = query.select((eb) => [
+        this.withSpace(eb),
+        eb.exists(
+          eb.selectFrom('pages as parent').select('parent.id')
+            .whereRef('parent.id', '=', 'pages.parentPageId')
+            .where('parent.labSection', 'is not', null),
+        ).as('labParent'),
+      ]);
     }
 
     if (opts?.withLock && opts?.trx) {

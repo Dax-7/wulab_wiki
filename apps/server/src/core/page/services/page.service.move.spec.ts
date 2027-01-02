@@ -115,6 +115,8 @@ describe('PageService movePage', () => {
       {
         position: POSITION,
         parentPageId: NEW_PARENT_ID,
+        labFeatured: false,
+        labCandidate: false,
         updatedAt: result.updatedAt,
       },
       MOVED_ID,

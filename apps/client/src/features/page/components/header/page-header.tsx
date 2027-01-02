@@ -1,3 +1,4 @@
+import { LabDisplay } from "@/features/space/components/lab-sections";
 import classes from "./page-header.module.css";
 import editorClasses from "@/features/editor/styles/editor.module.css";
 import clsx from "clsx";
@@ -81,6 +82,7 @@ export default function PageHeader({ readOnly }: Props) {
         </Group>
 
         <Group justify="flex-end" h="100%" px="md" wrap="nowrap" gap="var(--mantine-spacing-xs)">
+          {page && <LabDisplay page={page} />}
           <PageHeaderMenu readOnly={readOnly} />
         </Group>
       </Group>

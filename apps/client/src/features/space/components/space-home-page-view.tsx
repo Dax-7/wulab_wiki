@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { useAtom } from "jotai";
 import { useTranslation } from "react-i18next";
 import ReadonlyPageEditor from "@/features/editor/readonly-page-editor.tsx";
+import { LabOverview } from "./lab-sections";
 import { PagesByLabelContext } from "@/features/editor/components/pages-by-label/pages-by-label-context";
 import { SpaceHomeContext } from "@/features/editor/components/subpages/space-home-context";
 import { BaseView } from "@/community";
@@ -97,6 +98,7 @@ export default function SpaceHomePageView({
       <PagesByLabelContext.Provider value={{ pageId: page.id, spaceId: space.id }}>
         <Container fluid={fluid} size={!fluid && 900} pb="xl">
           <SpacePublicNotice space={space} />
+          <LabOverview space={space} />
           {page.isBase ? (
             <BaseView pageId={page.id} embedded editable={false} />
           ) : (

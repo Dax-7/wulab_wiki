@@ -384,6 +384,9 @@ export interface PageHistoryPending {
 }
 
 export interface Pages {
+  labSection: number | null;
+  labFeatured: Generated<boolean>;
+  labCandidate: Generated<boolean>;
   content: Json | null;
   contributorIds: Generated<string[] | null>;
   coverAttribution: Json | null;
