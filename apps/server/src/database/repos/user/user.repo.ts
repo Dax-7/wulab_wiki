@@ -30,6 +30,7 @@ export class UserRepo {
     'id',
     'email',
     'name',
+    'labUsername',
     'emailVerifiedAt',
     'avatarUrl',
     'role',
@@ -46,6 +47,7 @@ export class UserRepo {
 
   // what member lists return about other users
   public memberFields: Array<keyof Users> = [
+    'labUsername',
     'id',
     'email',
     'name',
@@ -110,6 +112,16 @@ export class UserRepo {
       .$if(opts?.includeScimExternalId, (qb) => qb.select('scimExternalId'))
       .where(sql`LOWER(email)`, '=', sql`LOWER(${email})`)
       .where('workspaceId', '=', workspaceId)
+      .executeTakeFirst();
+  }
+
+  async findByLabUsername(username: string, workspaceId: string) {
+    return this.db.selectFrom('users')
+      .select(this.baseFields)
+      .select('password')
+      .where('workspaceId', '=', workspaceId)
+      .where('labUsername', '=', username)
+      .where('deletedAt', 'is', null)
       .executeTakeFirst();
   }
 

@@ -32,11 +32,15 @@ export default function AccountSettings() {
         )}
       </Group>
 
-      <AccountNameForm />
-
-      <Divider my="lg" />
-
-      <ChangeEmail />
+      {currentUser?.user.labUsername ? (
+        <div>登录姓名：{currentUser.user.name}</div>
+      ) : (
+        <>
+          <AccountNameForm />
+          <Divider my="lg" />
+          <ChangeEmail />
+        </>
+      )}
 
       <Divider my="lg" />
 

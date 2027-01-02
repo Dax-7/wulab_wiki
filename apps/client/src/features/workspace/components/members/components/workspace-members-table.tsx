@@ -125,7 +125,7 @@ export default function WorkspaceMembersTable() {
                                   locale,
                                 ),
                               })
-                            : user.email}
+                            : user.labUsername ? "共享链接注册" : user.email}
                         </Text>
                       </div>
                     </Group>

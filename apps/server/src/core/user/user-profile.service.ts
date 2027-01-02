@@ -30,7 +30,7 @@ export class UserProfileService {
       id: user.id,
       name: user.name,
       avatarUrl: user.avatarUrl,
-      email: user.deletedAt ? null : user.email,
+      email: user.deletedAt || user.labUsername ? null : user.email,
       role: user.role,
       deactivatedAt: user.deactivatedAt,
       deletedAt: user.deletedAt,

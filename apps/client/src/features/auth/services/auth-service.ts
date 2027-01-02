@@ -13,7 +13,11 @@ import {
 import { IWorkspace } from "@/features/workspace/types/workspace.types.ts";
 
 export async function login(data: ILogin): Promise<ILoginResponse> {
-  const response = await api.post<ILoginResponse>("/auth/login", data);
+  const account = data.email.trim();
+  const credentials = account.includes("@")
+    ? { email: account, password: data.password }
+    : { username: account, password: data.password };
+  const response = await api.post<ILoginResponse>("/auth/login", credentials);
   return response.data;
 }
 

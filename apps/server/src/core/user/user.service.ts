@@ -41,6 +41,10 @@ export class UserService {
       throw new NotFoundException('User not found');
     }
 
+    if (user.labUsername && (updateUserDto.name !== undefined || updateUserDto.email !== undefined)) {
+      throw new BadRequestException('共享链接注册的姓名为登录账号');
+    }
+
     // preference update
     if (typeof updateUserDto.fullPageWidth !== 'undefined') {
       return this.userRepo.updatePreference(

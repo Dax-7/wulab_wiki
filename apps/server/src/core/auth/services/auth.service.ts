@@ -6,6 +6,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { labUsername } from '../dto/lab-signup.dto';
 import { LoginDto } from '../dto/login.dto';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { TokenService } from './token.service';
@@ -68,12 +69,14 @@ export class AuthService {
   ) {}
 
   async login(loginDto: LoginDto, workspaceId: string) {
-    const user = await this.userRepo.findByEmail(loginDto.email, workspaceId, {
-      includePassword: true,
-    });
+    const errorMessage = 'Account or password does not match';
+    const byName = loginDto.username !== undefined;
+    if (byName && loginDto.email !== undefined) throw new UnauthorizedException(errorMessage);
+    const user = byName
+      ? await this.userRepo.findByLabUsername(labUsername(loginDto.username), workspaceId)
+      : await this.userRepo.findByEmail(loginDto.email, workspaceId, { includePassword: true });
 
-    const errorMessage = 'Email or password does not match';
-    if (!user || isUserDisabled(user)) {
+    if (!user || isUserDisabled(user) || (!byName && user.labUsername)) {
       throw new UnauthorizedException(errorMessage);
     }
 
@@ -173,6 +176,7 @@ export class AuthService {
       resourceId: userId,
     });
 
+    if (user.labUsername) return;
     const emailTemplate = ChangePasswordEmail({ username: user.name });
     await this.mailService.sendToQueue({
       to: user.email,
@@ -190,7 +194,7 @@ export class AuthService {
       workspace.id,
     );
 
-    if (!user || isUserDisabled(user)) {
+    if (!user || isUserDisabled(user) || user.labUsername) {
       return;
     }
 

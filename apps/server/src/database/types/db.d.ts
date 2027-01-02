@@ -522,6 +522,7 @@ export interface UserMfa {
 }
 
 export interface Users {
+  labUsername: string | null;
   avatarUrl: string | null;
   createdAt: Generated<Timestamp>;
   deactivatedAt: Timestamp | null;
@@ -570,6 +571,7 @@ export interface WorkspaceInvitations {
 }
 
 export interface Workspaces {
+  labSignupHash: string | null;
   analyticsRetentionDays: Generated<number | null>;
   auditRetentionDays: Generated<number>;
   trashRetentionDays: Generated<number>;

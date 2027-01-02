@@ -5,6 +5,7 @@ export type PageTreeSort = "tree" | "title" | "updatedAt";
 export interface IUser {
   id: string;
   name: string;
+  labUsername?: string | null;
   email: string;
   emailVerifiedAt: Date;
   avatarUrl: string;

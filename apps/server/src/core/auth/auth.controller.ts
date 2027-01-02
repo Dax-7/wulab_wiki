@@ -1,5 +1,6 @@
 import {
   Body,
+  ForbiddenException,
   Controller,
   HttpCode,
   HttpStatus,
@@ -15,6 +16,9 @@ import {
   ALL_NAMED_THROTTLERS_SKIPPED,
   AUTH_THROTTLER,
 } from '../../integrations/throttle/throttler-names';
+import { SignupService } from './services/signup.service';
+import { LabSignupDto, LabSignupLinkDto } from './dto/lab-signup.dto';
+import { UserRole } from '../../common/helpers/types/permission';
 import { LoginDto } from './dto/login.dto';
 import { AuthService } from './services/auth.service';
 import { SessionService } from '../session/session.service';
@@ -47,11 +51,58 @@ export class AuthController {
 
   constructor(
     private authService: AuthService,
+    private signupService: SignupService,
     private sessionService: SessionService,
     private environmentService: EnvironmentService,
     private moduleRef: ModuleRef,
     @Inject(AUDIT_SERVICE) private readonly auditService: IAuditService,
   ) {}
+
+  private checkSignupAdmin(user: User, workspace: Workspace) {
+    if (this.environmentService.isCloud() || user.workspaceId !== workspace.id ||
+      ![UserRole.ADMIN, UserRole.OWNER].includes(user.role as UserRole)) {
+      throw new ForbiddenException();
+    }
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @RequireSessionAuth()
+  @HttpCode(HttpStatus.OK)
+  @Post('lab-signup/status')
+  async labSignupStatus(@AuthUser() user: User, @AuthWorkspace() workspace: Workspace) {
+    this.checkSignupAdmin(user, workspace);
+    return this.signupService.labSignupStatus(workspace.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @RequireSessionAuth()
+  @HttpCode(HttpStatus.OK)
+  @Post('lab-signup/link')
+  async labSignupLink(
+    @AuthUser() user: User,
+    @AuthWorkspace() workspace: Workspace,
+    @Body() dto: LabSignupLinkDto,
+  ) {
+    this.checkSignupAdmin(user, workspace);
+    if (dto.enabled) {
+      validateSsoEnforcement(workspace);
+      if (workspace.enforceMfa) throw new ForbiddenException();
+    }
+    return this.signupService.setLabSignupLink(workspace.id, dto.enabled);
+  }
+
+  @HttpCode(HttpStatus.OK)
+  @Post('lab-signup')
+  async labSignup(
+    @AuthWorkspace() workspace: Workspace,
+    @Body() dto: LabSignupDto,
+    @Res({ passthrough: true }) res: FastifyReply,
+  ) {
+    if (this.environmentService.isCloud() || workspace.enforceMfa) throw new ForbiddenException();
+    validateSsoEnforcement(workspace);
+    const user = await this.signupService.labSignup(dto, workspace.id);
+    this.setAuthCookie(res, await this.sessionService.createSessionAndToken(user));
+  }
 
   @HttpCode(HttpStatus.OK)
   @Post('login')
@@ -73,6 +124,9 @@ export class AuthController {
         'MFA module requested but EE module not bundled in this build',
       );
       isMfaModuleReady = false;
+    }
+    if (loginInput.username !== undefined && (isMfaModuleReady || this.environmentService.isCloud() || workspace.enforceMfa)) {
+      throw new ForbiddenException();
     }
     if (isMfaModuleReady) {
       const mfaService = this.moduleRef.get(MfaModule.MfaService, {

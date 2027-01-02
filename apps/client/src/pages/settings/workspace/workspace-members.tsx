@@ -1,3 +1,5 @@
+import { LabSignupLink } from "@/features/workspace/components/members/components/lab-signup-link";
+import { isCloud } from "@/lib/config";
 import WorkspaceInviteModal from "@/features/workspace/components/members/components/workspace-invite-modal";
 import { Box, Group, SegmentedControl, Space, Text } from "@mantine/core";
 import WorkspaceMembersTable from "@/features/workspace/components/members/components/workspace-members-table";
@@ -83,7 +85,12 @@ export default function WorkspaceMembers() {
           withItemsBorders={false}
         />
 
-        {isAdmin && <WorkspaceInviteModal />}
+        {isAdmin && (
+          <Group>
+            {!isCloud() && workspace && !workspace.enforceSso && !workspace.enforceMfa && <LabSignupLink key={workspace.id} workspaceId={workspace.id} />}
+            <WorkspaceInviteModal />
+          </Group>
+        )}
       </Group>
 
       <Space h="lg" />

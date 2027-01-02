@@ -24,9 +24,7 @@ import React from "react";
 import { AuthLayout } from "./auth-layout.tsx";
 
 const formSchema = z.object({
-  email: z
-    .email()
-    .min(1, { message: "email is required" }),
+  email: z.string().trim().min(1, { message: "请输入姓名或邮箱" }),
   password: z.string().min(1, { message: "Password is required" }),
 });
 type FormValues = z.infer<typeof formSchema>;
@@ -84,11 +82,11 @@ export function LoginForm() {
               <form onSubmit={form.onSubmit(onSubmit, handleValidationFailure)}>
                 <TextInput
                   id="email"
-                  type="email"
-                  label={t("Email")}
-                  placeholder="email@example.com"
+                  type="text"
+                  label="姓名或邮箱"
+                  placeholder="请输入注册姓名或邮箱"
                   variant="filled"
-                  autoComplete="email"
+                  autoComplete="username"
                   errorProps={{ role: "alert" }}
                   {...form.getInputProps("email")}
                 />

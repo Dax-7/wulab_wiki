@@ -1,4 +1,6 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { LabSignupDto, labUsername } from '../dto/lab-signup.dto';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { WorkspaceService } from '../../workspace/services/workspace.service';
 import { CreateWorkspaceDto } from '../../workspace/dto/create-workspace.dto';
@@ -33,13 +35,14 @@ export class SignupService {
   ) {}
 
   async signup(
-    createUserDto: CreateUserDto,
+    createUserDto: CreateUserDto & { labUsername?: string },
     workspaceId: string,
     trx?: KyselyTransaction,
   ): Promise<User> {
     const userCheck = await this.userRepo.findByEmail(
       createUserDto.email,
       workspaceId,
+      { trx },
     );
 
     if (userCheck) {
@@ -59,6 +62,7 @@ export class SignupService {
           {
             ...createUserDto,
             workspaceId: workspaceId,
+            ...(createUserDto.labUsername && { role: UserRole.MEMBER }),
           },
           trx,
           {
@@ -71,7 +75,7 @@ export class SignupService {
         await this.workspaceService.addUserToWorkspace(
           user.id,
           workspaceId,
-          undefined,
+          createUserDto.labUsername ? UserRole.MEMBER : undefined,
           trx,
         );
 
@@ -98,11 +102,60 @@ export class SignupService {
         },
       },
       metadata: {
-        source: 'signup',
+        source: createUserDto.labUsername ? 'lab-signup' : 'signup',
       },
     });
 
     return user;
+  }
+
+  async labSignupStatus(workspaceId: string) {
+    const workspace = await this.db.selectFrom('workspaces')
+      .select('labSignupHash')
+      .where('id', '=', workspaceId)
+      .where('deletedAt', 'is', null)
+      .executeTakeFirst();
+    return { enabled: Boolean(workspace?.labSignupHash) };
+  }
+
+  async setLabSignupLink(workspaceId: string, enabled: boolean) {
+    const token = enabled ? randomBytes(32).toString('hex') : null;
+    const result = await this.db.updateTable('workspaces')
+      .set({ labSignupHash: token ? createHash('sha256').update(token).digest('hex') : null })
+      .where('id', '=', workspaceId)
+      .where('deletedAt', 'is', null)
+      .executeTakeFirst();
+    if (!result.numUpdatedRows) throw new ForbiddenException();
+    return { enabled, token };
+  }
+
+  async labSignup(dto: LabSignupDto, workspaceId: string) {
+    const hash = createHash('sha256').update(dto.token).digest('hex');
+    const username = labUsername(dto.name);
+    if (!username || !/[\p{L}\p{N}]/u.test(username)) throw new BadRequestException('姓名无效');
+    try {
+      return await executeTx(this.db, async trx => {
+        const workspace = await trx.selectFrom('workspaces').select('id')
+          .where('id', '=', workspaceId)
+          .where('deletedAt', 'is', null)
+          .where('enforceSso', '=', false)
+          .where('labSignupHash', '=', hash)
+          .forShare().executeTakeFirst();
+        if (!workspace) throw new ForbiddenException('注册链接无效或已停用');
+        // Docmost requires an email column. This address is never used to sign in.
+        return this.signup({
+          name: dto.name,
+          labUsername: username,
+          email: `${randomUUID()}@wlwiki.invalid`,
+          password: dto.password,
+        }, workspaceId, trx);
+      });
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && 'constraint_name' in error && error.code === '23505' && error.constraint_name === 'users_lab_username_unique') {
+        throw new ConflictException('该姓名已注册，请在姓名后加年级区分');
+      }
+      throw error;
+    }
   }
 
   async initialSetup(
